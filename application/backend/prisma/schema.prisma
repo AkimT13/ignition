@@ -1,0 +1,446 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking fornpx prisma migrate dev --name init ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider      = "prisma-client"
+  output        = "../src/generated/prisma"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum TeamStatus {
+  ACCEPTING
+  FULL
+}
+
+enum TeamMemberStatus {
+  ACTIVE
+  LEFT
+  REMOVED
+}
+
+enum OrganizationMemberRole {
+  ADMIN
+  JUDGE
+  MEMBER
+}
+
+enum HackathonType {
+  ONLINE
+  IN_PERSON
+  HYBRID
+}
+
+enum HackathonStatus {
+  OPEN
+  LIVE
+  CLOSED
+}
+
+enum ParticipationType {
+  SOLO
+  TEAM
+  BOTH
+}
+
+enum ContributionType {
+  SOLO
+  TEAM
+}
+
+enum ApplicationType {
+  SOLO
+  TEAM
+}
+
+enum ApplicationStatus {
+  APPLIED
+  ACCEPTED
+  WAITLISTED
+  REJECTED
+  CLOSED
+}
+
+enum Visibility {
+  PRIVATE
+  RECRUITER_ONLY
+  PUBLIC
+}
+
+enum Skill {
+  JAVASCRIPT
+  TYPESCRIPT
+  PYTHON
+  JAVA
+  REACT
+  NODEJS
+  AWS
+  DOCKER
+  SQL
+  POSTGRES
+}
+
+enum HackerRole {
+  FRONTEND
+  BACKEND
+  FULLSTACK
+  MOBILE
+  DATA_SCIENTIST
+  ML_ENGINEER
+  DEVOPS
+}
+
+enum Region {
+  SAN_FRANCISCO
+  SAN_JOSE
+  OAKLAND
+  BERKELEY
+  FREMONT
+  PALO_ALTO
+  MOUNTAIN_VIEW
+  SUNNYVALE
+  SANTA_CLARA
+  REDWOOD_CITY
+  SAN_MATEO
+}
+
+enum TechStack {
+  MERN
+  MEAN
+  DJANGO
+  SPRING_BOOT
+  FLASK
+  NEXTJS
+  REACT_NATIVE
+  AWS_STACK
+}
+
+model User {
+  user_id      String     @id @default(uuid()) @db.Uuid
+  username     String     @unique @db.VarChar(255)
+  email        String     @unique @db.VarChar(255)
+  avatar       String?    @db.VarChar(255)
+
+  first_name   String     @db.VarChar(255)
+  middle_name  String?    @db.VarChar(255)
+  last_name    String     @db.VarChar(255)
+
+  bio          String?
+  resume       String?
+  linkedin     String?    @db.VarChar(255)
+  github       String?    @db.VarChar(255)
+  portfolio    String?    @db.VarChar(255)
+  location     String?    @db.VarChar(255)
+
+  telephone    String     @db.VarChar(255)
+  status       UserStatus @default(ACTIVE)
+  is_recruiter Boolean    @default(false)
+
+  created_at   DateTime   @default(now())
+  updated_at   DateTime?
+
+  credential              UserCredential?
+  hackerProfile           HackerProfile?
+  recruiterPreference     RecruiterPreference?
+
+  ownedOrganizations      Organization[]       @relation("OrganizationOwner")
+  organizationMemberships OrganizationMember[]
+  projectEvaluations      ProjectEvaluation[]  @relation("JudgeEvaluations")
+
+  @@map("Users")
+}
+
+model HackerProfile {
+  hacker_id      String     @id @default(uuid()) @db.Uuid
+  user_id        String     @unique @db.Uuid
+
+  school         String     @db.VarChar(255)
+  grad_year      Int
+  level_of_study String?    @db.VarChar(100)
+
+  visibility     Visibility @default(PRIVATE)
+  skills         Skill[]    @default([])
+  roles          HackerRole[] @default([])
+  regions        Region[]   @default([])
+
+  created_at     DateTime   @default(now())
+  updated_at     DateTime?
+
+  user            User      @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+
+  teamMemberships TeamMember[]
+  applications    HackathonApplication[]
+  projects        Project[]
+  projectContributions ProjectContributor[]
+
+  ledTeams        Team[]    @relation("TeamLead")
+  createdTeams    Team[]    @relation("TeamCreatedBy")
+
+  @@map("HackerProfiles")
+}
+
+model Team {
+  team_id      String     @id @default(uuid()) @db.Uuid
+  hackathon_id String     @db.Uuid
+
+  name         String     @db.VarChar(255)
+  team_code    String     @unique @db.VarChar(100)
+  team_lead    String     @db.Uuid
+  created_by   String     @db.Uuid
+  capacity     Int
+
+  status       TeamStatus @default(ACCEPTING)
+
+  created_at   DateTime   @default(now())
+  updated_at   DateTime?
+
+  hackathon    Hackathon      @relation(fields: [hackathon_id], references: [hackathon_id],onDelete: Cascade )
+  lead         HackerProfile  @relation("TeamLead", fields: [team_lead], references: [hacker_id], onDelete: Restrict)
+  creator      HackerProfile  @relation("TeamCreatedBy", fields: [created_by], references: [hacker_id],onDelete: Restrict)
+
+  members      TeamMember[]
+  applications HackathonApplication[]
+  projects     Project[]
+
+  @@map("Teams")
+}
+
+model TeamMember {
+  team_id    String           @db.Uuid
+  hacker_id  String           @db.Uuid
+
+  status     TeamMemberStatus @default(ACTIVE)
+
+  joined_at  DateTime
+  left_at    DateTime?
+  created_at DateTime         @default(now())
+  updated_at DateTime?
+
+  team       Team             @relation(fields: [team_id], references: [team_id],onDelete: Cascade )
+  hacker     HackerProfile    @relation(fields: [hacker_id], references: [hacker_id], onDelete: Cascade)
+
+  @@id([team_id, hacker_id])
+  @@map("TeamMembers")
+}
+
+model UserCredential {
+  credential_id String   @id @default(uuid()) @db.Uuid
+  user_id       String   @unique @db.Uuid
+  clerk_id      String   @unique
+
+  created_at    DateTime @default(now())
+  updated_at    DateTime?
+  last_login    DateTime?
+
+  user          User     @relation(fields: [user_id], references: [user_id],onDelete: Cascade)
+
+  @@map("UserCredentials")
+}
+
+model Organization {
+  organization_id String @id @default(uuid()) @db.Uuid
+
+  name            String @db.VarChar(255)
+  owner_id        String @db.Uuid
+
+  website         String? @db.VarChar(255)
+  logo_url        String?
+
+  contact_email   String @db.VarChar(255)
+  contact_phone   String @db.VarChar(50)
+
+  location        String? @db.VarChar(255)
+  description     String
+
+  created_at      DateTime @default(now())
+  updated_at      DateTime?
+
+  owner           User                 @relation("OrganizationOwner", fields: [owner_id], references: [user_id])
+  members         OrganizationMember[]
+  hackathons      Hackathon[]
+
+  @@map("Organizations")
+}
+
+model OrganizationMember {
+  member_id       String                 @db.Uuid
+  organization_id String                 @db.Uuid
+  role            OrganizationMemberRole @default(MEMBER)
+
+  created_at      DateTime               @default(now())
+  updated_at      DateTime?
+
+  member          User                   @relation(fields: [member_id], references: [user_id], onDelete: Cascade)
+  organization    Organization           @relation(fields: [organization_id], references: [organization_id], onDelete: Cascade)
+
+  @@id([member_id, organization_id])
+  @@map("OrganizationMembers")
+}
+
+model Hackathon {
+  hackathon_id       String            @id @default(uuid()) @db.Uuid
+  organization_id    String            @db.Uuid
+
+  name               String            @db.VarChar(255)
+  description        String
+  theme              String?           @db.VarChar(255)
+
+  tracks             String[]          @default([])
+
+  start_date         DateTime
+  end_date           DateTime
+  location           String?           @db.VarChar(255)
+
+  type               HackathonType     @default(ONLINE)
+
+  rules              String?
+  prizes             String?
+  capacity           Int?
+  status             HackathonStatus   @default(OPEN)
+  is_published       Boolean           @default(false)
+  participation_type ParticipationType @default(SOLO)
+
+  created_at         DateTime          @default(now())
+  updated_at         DateTime?
+
+  organization       Organization      @relation(fields: [organization_id], references: [organization_id], onDelete: Cascade)
+  teams              Team[]
+  applications       HackathonApplication[]
+  projects           Project[]
+
+  @@map("Hackathons")
+}
+
+model Project {
+  project_id             String           @id @default(uuid()) @db.Uuid
+  hackathon_id           String           @db.Uuid
+  application_id         String           @unique @db.Uuid
+
+  team_id                String?          @db.Uuid
+  hacker_id              String?          @db.Uuid
+  contribution_type      ContributionType @default(SOLO)
+  contribution_breakdown Json?
+
+  tech_stack             TechStack[]      @default([])
+  visibility             Visibility       @default(PUBLIC)
+
+  title                  String           @db.VarChar(255)
+  description            String
+
+  github_url             String?          @db.VarChar(255)
+  demo_url               String?          @db.VarChar(255)
+  presentation_url       String?          @db.VarChar(255)
+
+  submitted_at           DateTime         @default(now())
+
+  created_at             DateTime         @default(now())
+  updated_at             DateTime?
+
+  hackathon              Hackathon              @relation(fields: [hackathon_id], references: [hackathon_id])
+  application            HackathonApplication   @relation(fields: [application_id], references: [hackathon_application_id])
+  team                   Team?                  @relation(fields: [team_id], references: [team_id])
+  hacker                 HackerProfile?         @relation(fields: [hacker_id], references: [hacker_id])
+
+  evaluations            ProjectEvaluation[]
+  contributors           ProjectContributor[]
+
+  @@map("Projects")
+}
+
+model ProjectContributor {
+  project_id String @db.Uuid
+  hacker_id  String @db.Uuid
+
+  roles      HackerRole[] @default([])
+
+  created_at DateTime @default(now())
+  updated_at DateTime?
+
+  project    Project       @relation(fields: [project_id], references: [project_id],onDelete: Cascade)
+  hacker     HackerProfile @relation(fields: [hacker_id], references: [hacker_id],onDelete: Cascade)
+
+  @@id([project_id, hacker_id])
+  @@map("ProjectContributors")
+}
+
+model HackathonApplication {
+  hackathon_application_id String            @id @default(uuid()) @db.Uuid
+  hackathon_id             String            @db.Uuid
+  hacker_id                String?           @db.Uuid
+  team_id                  String?           @db.Uuid
+  application_type         ApplicationType   @default(SOLO)
+
+  status                   ApplicationStatus @default(APPLIED)
+  answers                  Json?
+
+  applied_at               DateTime          @default(now())
+  updated_at               DateTime?
+
+  hackathon                Hackathon         @relation(fields: [hackathon_id], references: [hackathon_id],onDelete: Cascade)
+  hacker                   HackerProfile?    @relation(fields: [hacker_id], references: [hacker_id],onDelete: Cascade)
+  team                     Team?             @relation(fields: [team_id], references: [team_id],onDelete: Cascade)
+
+  project                  Project?
+
+  @@map("HackathonApplications")
+}
+
+model ProjectEvaluation {
+  project_evaluation_id String   @id @default(uuid()) @db.Uuid
+
+  project_id            String   @db.Uuid
+  judge_id              String   @db.Uuid
+
+  score                 Int?
+  feedback              String?
+  is_winner             Boolean  @default(false)
+  average_score         Decimal? @db.Decimal(4, 2)
+
+  created_at            DateTime @default(now())
+  updated_at            DateTime?
+
+  project               Project  @relation(fields: [project_id], references: [project_id],onDelete: Cascade)
+  judge                 User     @relation("JudgeEvaluations", fields: [judge_id], references: [user_id])
+
+  @@unique([project_id, judge_id])
+  @@map("ProjectEvaluations")
+}
+
+model RecruiterPreference {
+  preference_id       String   @id @default(uuid()) @db.Uuid
+  user_id             String   @unique @db.Uuid
+
+  target_skills       Skill[]      @default([])
+  target_tech_stack   TechStack[]  @default([])
+  target_roles        HackerRole[] @default([])
+  target_locations    Region[]     @default([])
+
+  remote_ok           Boolean  @default(false)
+
+  grad_year_min       Int?
+  grad_year_max       Int?
+
+  prioritize_winners  Boolean  @default(false)
+
+  min_average_score   Decimal? @db.Decimal(4, 2)
+
+  created_at          DateTime @default(now())
+  updated_at          DateTime?
+
+  user                User     @relation(fields: [user_id], references: [user_id], onDelete: Cascade)
+
+  @@map("RecruiterPreferences")
+}

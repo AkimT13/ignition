@@ -1,0 +1,100 @@
+name: Deploy Frontend to Vercel
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "application/frontend/**"
+  pull_request:
+    paths:
+      - "application/frontend/**"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Vercel CLI
+        run: npm i -g vercel
+
+      - name: Pull Vercel settings
+        run: >
+          vercel pull --yes
+          --environment=${{ github.event_name == 'pull_request' && 'preview' || 'production' }}
+          --token=${{ secrets.VERCEL_TOKEN }}
+          --cwd application/frontend
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+      - name: Build
+        run: >
+          vercel build
+          ${{ github.event_name != 'pull_request' && '--prod' || '' }}
+          --token=${{ secrets.VERCEL_TOKEN }}
+          --cwd application/frontend
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+      - name: Deploy
+        id: vercel_deploy
+        run: |
+          url=$(vercel deploy --prebuilt \
+            ${{ github.event_name != 'pull_request' && '--prod' || '' }} \
+            --token=${{ secrets.VERCEL_TOKEN }} \
+            --cwd application/frontend)
+          echo "url=$url" >> $GITHUB_OUTPUT
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+      - name: Upsert preview URL comment on PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const marker = '<!-- vercel-preview-url -->';
+            const url = `${{ steps.vercel_deploy.outputs.url }}`;
+            const body = `${marker}\n✅ **Vercel Preview:** ${url}`;
+
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+
+            // Fetch existing comments
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number,
+              per_page: 100,
+            });
+
+            // Find an existing marker comment authored by a bot
+            const existing = comments.find(c =>
+              (c.user?.type === 'Bot' || c.user?.login?.endsWith('[bot]')) &&
+              typeof c.body === 'string' &&
+              c.body.includes(marker)
+            );
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number,
+                body,
+              });
+            }

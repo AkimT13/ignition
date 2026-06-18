@@ -1,0 +1,40 @@
+{
+  "name": "backend",
+  "version": "1.0.0",
+  "description": "main backend service for our project",
+  "main": "dist/server.js",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsup",
+    "test": "vitest",
+    "seed:dev-demo": "tsx src/scripts/seedDevDemoData.ts",
+    "seed:dev-demo:dist": "node dist/scripts/seedDevDemoData.js",
+    "seed:test-data": "tsx src/scripts/seedTestData.ts",
+    "clear:test-data": "tsx src/scripts/clearSeededTestData.ts",
+    "seed:test-data:dist": "node dist/scripts/seedTestData.js",
+    "clear:test-data:dist": "node dist/scripts/clearSeededTestData.js",
+    "start": "node dist/server.js"
+  },
+  "author": "Hex_35_dev_unit",
+  "license": "ISC",
+  "dependencies": {
+    "@clerk/express": "^2.0.5",
+    "@prisma/client": "^6.19.2",
+    "cors": "^2.8.6",
+    "dotenv": "^17.3.1",
+    "express": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^4.0.0",
+    "@types/node": "^20.0.0",
+    "@types/supertest": "^7.2.0",
+    "prisma": "^6.19.2",
+    "supertest": "^7.2.2",
+    "tsup": "^8.5.1",
+    "tsx": "^4.0.0",
+    "typescript": "^5.0.0",
+    "vitest": "^3.2.4"
+  }
+}
